@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>空靈鼓 3D · Ethereal Steel Tongue Drum</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app" data-mobile-tab="songs" data-drawer-open="false">
+    <!-- 3D Canvas Viewport -->
+    <main class="stage" aria-label="3D 空靈鼓演奏區">
+      <div id="canvas-container"></div>
+
+      <!-- Top HUD Header (Desktop + Compact Mobile/Tablet Bar) -->
+      <header class="hud-header">
+        <div class="brand">
+          <div class="brand-top">
+            <span id="brand-badge" class="brand-badge">15 音空靈鼓</span>
+            <div class="mode-switch" role="group" aria-label="音數模式切換">
+              <button type="button" class="mode-btn" data-count="10" aria-pressed="false">10 音</button>
+              <button type="button" class="mode-btn active" data-count="15" aria-pressed="true">15 音</button>
+            </div>
+          </div>
+          <h1>空靈鼓 <span>3D</span></h1>
+          <p id="keyboard-hint" class="subtitle">點擊蓮花音舌或按鍵盤 <code>1–0</code> <code>Q–T</code> 自由演奏 · 拖曳空白處旋轉視角</p>
+        </div>
+
+        <div class="tuning-bar" role="group" aria-label="音階調音選擇">
+          <label for="scale-select" class="control-label">調音音階</label>
+          <select id="scale-select" class="zen-select" aria-label="選擇空靈鼓音階">
+            <option value="c-major">C 大調 (15音標準)</option>
+            <option value="d-major">D 大調 (15音療癒)</option>
+            <option value="g-pentatonic">G 五聲音階 (15音禪意)</option>
+            <option value="a-minor">A 小調 (15音夜曲)</option>
+          </select>
+          <span id="scale-desc" class="scale-desc">橫跨兩個八度（G3–G5），完整涵蓋經典民謠與古典名曲</span>
+        </div>
+
+        <!-- Mobile/Tablet Top-Right Drawer Toggle Button (hidden on desktop) -->
+        <button id="drawer-toggle-btn" class="drawer-fab" type="button" aria-expanded="false" aria-controls="song-panel">
+          <span class="fab-icon">♪</span>
+          <span id="fab-label">樂曲・調音</span>
+        </button>
+      </header>
+
+      <!-- Live Note Indicator + Recorder Bar -->
+      <div class="live-note-banner" aria-live="polite">
+        <div id="note-readout" class="note-readout">
+          <span class="note-jianpu">—</span>
+          <span class="note-meta">
+            <strong class="note-name">輕觸鼓面</strong>
+            <small class="note-freq">開始演奏</small>
+          </span>
+        </div>
+
+        <div class="recorder-bar" role="group" aria-label="錄音與重播控制">
+          <button id="btn-rec" class="rec-btn" type="button" title="開始或停止錄音" aria-pressed="false">
+            <span class="rec-dot"></span>
+            <span id="rec-btn-label">錄音</span>
+          </button>
+          <span id="rec-timer" class="rec-timer" hidden>00:00</span>
+          <button id="btn-rec-play" class="rec-btn" type="button" disabled title="播放錄製的演奏">
+            ▶ 播放
+          </button>
+          <button id="btn-rec-download" class="rec-btn icon-only" type="button" disabled title="下載錄音音訊檔" aria-label="下載錄音">
+            ⬇
+          </button>
+        </div>
+      </div>
+
+      <!-- Desktop Floating Sound Controls (on Mobile shown inside the "調音設定" tab) -->
+      <section id="sound-controls" class="hud-footer" aria-label="音色與顯示控制">
+        <div class="slider-group">
+          <label for="transpose-slider">移調</label>
+          <input id="transpose-slider" type="range" min="-6" max="6" step="1" value="0" />
+          <span id="transpose-val" class="slider-val">0</span>
+        </div>
+
+        <div class="slider-group">
+          <label for="reverb-slider">殘響</label>
+          <input id="reverb-slider" type="range" min="0" max="85" value="42" />
+          <span id="reverb-val" class="slider-val">42%</span>
+        </div>
+
+        <div class="slider-group">
+          <label for="volume-slider">音量</label>
+          <input id="volume-slider" type="range" min="0" max="100" value="82" />
+          <span id="volume-val" class="slider-val">82%</span>
+        </div>
+
+        <div class="toggle-group">
+          <button id="toggle-labels" class="icon-btn active" type="button" title="顯示或隱藏音舌簡譜">
+            音名標示
+          </button>
+          <button id="toggle-mallet" class="icon-btn active" type="button" title="顯示或隱藏 3D 鼓槌">
+            3D 鼓槌
+          </button>
+          <button id="reset-camera" class="icon-btn" type="button" title="重設 3D 視角">
+            重設視角
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mobile/Tablet Drawer Backdrop -->
+    <div id="drawer-backdrop" class="drawer-backdrop" aria-hidden="true"></div>
+
+    <!-- Right Side Panel (Desktop) / Hidden Slide-Up Drawer (Mobile & Tablet) -->
+    <aside id="song-panel" class="song-panel" aria-label="樂曲演奏與調奏控制台">
+      <!-- Mobile/Tablet Drawer Header + Tab Navigation (hidden on desktop) -->
+      <div class="drawer-top-bar">
+        <nav id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="功能切換">
+          <button type="button" class="mobile-tab active" data-tab="songs" role="tab" aria-selected="true">20 首樂曲</button>
+          <button type="button" class="mobile-tab" data-tab="pad" role="tab" aria-selected="false">音階鍵盤</button>
+          <button type="button" class="mobile-tab" data-tab="tune" role="tab" aria-selected="false">調音設定</button>
+        </nav>
+        <button id="drawer-close-btn" class="drawer-close-btn" type="button" aria-label="收合選單">✕</button>
+      </div>
+
+      <!-- Songs Section -->
+      <div class="panel-section section-songs">
+        <div class="panel-header">
+          <div class="panel-title-row">
+            <h2>無版權樂曲演奏</h2>
+            <span id="song-count-badge" class="count-badge">20 首</span>
+          </div>
+          <p class="panel-sub">Public Domain / CC0 · 點選曲目立即自動演奏</p>
+        </div>
+
+        <!-- Active Player Card -->
+        <div id="player-card" class="player-card is-idle">
+          <div class="player-top">
+            <div class="player-title-wrap">
+              <span class="status-dot"></span>
+              <div>
+                <div id="player-song-title" class="player-song-title">尚未選擇樂曲</div>
+                <div id="player-song-meta" class="player-song-meta">點擊下方任一樂曲即可開始</div>
+              </div>
+            </div>
+            <div class="player-actions">
+              <button id="btn-play-pause" class="circle-btn primary" type="button" disabled aria-label="播放或暫停">
+                ▶
+              </button>
+              <button id="btn-stop" class="circle-btn" type="button" disabled aria-label="停止演奏">
+                ■
+              </button>
+            </div>
+          </div>
+
+          <div class="progress-track">
+            <div id="player-progress" class="progress-fill"></div>
+          </div>
+
+          <div id="note-ribbon" class="note-ribbon" aria-label="目前演奏簡譜">
+            <span class="ribbon-placeholder">演奏時將在此同步顯示簡譜音符</span>
+          </div>
+
+          <div class="speed-row">
+            <label for="speed-slider">演奏速度</label>
+            <input id="speed-slider" type="range" min="60" max="150" value="100" />
+            <span id="speed-val" class="slider-val">1.0x</span>
+          </div>
+        </div>
+
+        <!-- Category Filter Tabs -->
+        <div id="category-tabs" class="category-tabs" role="tablist" aria-label="樂曲分類篩選">
+          <button type="button" class="cat-tab active" data-cat="all" role="tab" aria-selected="true">全部 (20)</button>
+          <button type="button" class="cat-tab" data-cat="folk" role="tab" aria-selected="false">經典民謠</button>
+          <button type="button" class="cat-tab" data-cat="classical" role="tab" aria-selected="false">古典名曲</button>
+          <button type="button" class="cat-tab" data-cat="zen" role="tab" aria-selected="false">禪意冥想</button>
+        </div>
+
+        <!-- Song List -->
+        <div id="song-list" class="song-list" role="list"></div>
+      </div>
+
+      <!-- Mobile Tune Mount Point (hosts sound controls cleanly on mobile) -->
+      <div id="mobile-tune-slot" class="panel-section section-tune"></div>
+
+      <!-- Quick Note Pad (always visible at bottom on desktop; dedicated tab on mobile) -->
+      <div class="panel-section section-pad quick-pad-section">
+        <div id="quick-pad-title" class="quick-pad-title">15 音階快速試音 (鍵盤 1–0, Q–T)</div>
+        <div id="quick-pad" class="quick-pad" role="group" aria-label="音階演奏按鈕"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
