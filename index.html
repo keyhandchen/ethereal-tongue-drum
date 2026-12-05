@@ -39,6 +39,7 @@
           <select id="scale-select" class="zen-select" aria-label="選擇空靈鼓音階">
             <option value="c-major">C 大調 (15音標準)</option>
             <option value="d-major">D 大調 (15音療癒)</option>
+            <option value="g-major">G 大調 (15音原調)</option>
             <option value="g-pentatonic">G 五聲音階 (15音禪意)</option>
             <option value="a-minor">A 小調 (15音夜曲)</option>
           </select>
@@ -97,7 +98,18 @@
           <span id="volume-val" class="slider-val">82%</span>
         </div>
 
+        <div class="color-group" role="group" aria-label="鼓身金屬顏色">
+          <span class="color-label">鼓色</span>
+          <button type="button" class="color-swatch swatch-indigo active" data-color="indigo" title="深靛藍" aria-label="深靛藍" aria-pressed="true"></button>
+          <button type="button" class="color-swatch swatch-green" data-color="green" title="金屬綠" aria-label="金屬綠" aria-pressed="false"></button>
+          <button type="button" class="color-swatch swatch-silver" data-color="silver" title="金屬銀" aria-label="金屬銀" aria-pressed="false"></button>
+          <button type="button" class="color-swatch swatch-red" data-color="red" title="金屬紅" aria-label="金屬紅" aria-pressed="false"></button>
+        </div>
+
         <div class="toggle-group">
+          <button id="toggle-strike-mode" class="icon-btn active" type="button" title="切換橡膠鼓槌或徒手敲擊音色">
+            橡膠鼓槌
+          </button>
           <button id="toggle-labels" class="icon-btn active" type="button" title="顯示或隱藏音舌簡譜">
             音名標示
           </button>
@@ -119,7 +131,7 @@
       <!-- Mobile/Tablet Drawer Header + Tab Navigation (hidden on desktop) -->
       <div class="drawer-top-bar">
         <nav id="mobile-tabs" class="mobile-tabs" role="tablist" aria-label="功能切換">
-          <button type="button" class="mobile-tab active" data-tab="songs" role="tab" aria-selected="true">20 首樂曲</button>
+          <button type="button" class="mobile-tab active" data-tab="songs" role="tab" aria-selected="true">43 首樂曲</button>
           <button type="button" class="mobile-tab" data-tab="pad" role="tab" aria-selected="false">音階鍵盤</button>
           <button type="button" class="mobile-tab" data-tab="tune" role="tab" aria-selected="false">調音設定</button>
         </nav>
@@ -131,7 +143,7 @@
         <div class="panel-header">
           <div class="panel-title-row">
             <h2>無版權樂曲演奏</h2>
-            <span id="song-count-badge" class="count-badge">20 首</span>
+            <span id="song-count-badge" class="count-badge">43 首</span>
           </div>
           <p class="panel-sub">Public Domain / CC0 · 點選曲目立即自動演奏</p>
         </div>
@@ -169,14 +181,20 @@
             <input id="speed-slider" type="range" min="60" max="150" value="100" />
             <span id="speed-val" class="slider-val">1.0x</span>
           </div>
+
+          <div class="play-mode-row" role="group" aria-label="播放模式">
+            <button type="button" class="play-mode-btn active" data-play-mode="once" aria-pressed="true">單次</button>
+            <button type="button" class="play-mode-btn" data-play-mode="repeat-one" aria-pressed="false">單曲循環</button>
+            <button type="button" class="play-mode-btn" data-play-mode="repeat-all" aria-pressed="false">全部連播</button>
+          </div>
         </div>
 
         <!-- Category Filter Tabs -->
         <div id="category-tabs" class="category-tabs" role="tablist" aria-label="樂曲分類篩選">
-          <button type="button" class="cat-tab active" data-cat="all" role="tab" aria-selected="true">全部 (20)</button>
+          <button type="button" class="cat-tab active" data-cat="all" role="tab" aria-selected="true">全部 (43)</button>
           <button type="button" class="cat-tab" data-cat="folk" role="tab" aria-selected="false">經典民謠</button>
           <button type="button" class="cat-tab" data-cat="classical" role="tab" aria-selected="false">古典名曲</button>
-          <button type="button" class="cat-tab" data-cat="zen" role="tab" aria-selected="false">禪意冥想</button>
+          <button type="button" class="cat-tab" data-cat="zen" role="tab" aria-selected="false">古曲禪意</button>
         </div>
 
         <!-- Song List -->

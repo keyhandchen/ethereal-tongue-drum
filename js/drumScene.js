@@ -2,15 +2,67 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { getTongueSlots, KEY_BINDINGS } from './scales.js';
 
+export const DRUM_FINISHES = {
+  indigo: {
+    id: 'indigo',
+    name: '深靛藍',
+    bodyColor: '#1b2638',
+    tongueColor: '#22314a',
+    metalness: 0.82,
+    roughness: 0.30,
+    clearcoat: 0.48,
+    collarColor: '#d8b268',
+    darkLabels: false,
+  },
+  green: {
+    id: 'green',
+    name: '金屬綠',
+    bodyColor: '#12463a',
+    tongueColor: '#195e4e',
+    metalness: 0.86,
+    roughness: 0.24,
+    clearcoat: 0.60,
+    collarColor: '#e2c27a',
+    darkLabels: false,
+  },
+  silver: {
+    id: 'silver',
+    name: '金屬銀',
+    bodyColor: '#9aa6b5',
+    tongueColor: '#b5c1cf',
+    metalness: 0.90,
+    roughness: 0.22,
+    clearcoat: 0.52,
+    collarColor: '#d8e1ec',
+    darkLabels: true,
+  },
+  red: {
+    id: 'red',
+    name: '金屬紅',
+    bodyColor: '#631420',
+    tongueColor: '#821c2c',
+    metalness: 0.85,
+    roughness: 0.23,
+    clearcoat: 0.65,
+    collarColor: '#e6c27a',
+    darkLabels: false,
+  },
+};
+
+export const FINISH_ORDER = ['indigo', 'green', 'silver', 'red'];
+
 /**
- * 3D Steel Tongue Drum Scene (Three.js 空靈鼓 3D 場景 · 支援 10 音 / 15 音動態切換)
+ * 3D Steel Tongue Drum Scene (Three.js 空靈鼓 3D 場景 · 支援 10 音 / 15 音與金屬烤漆換色)
  */
 export class TongueDrumScene {
-  constructor(container, { onStrike, onHover, noteCount = 15 }) {
+  constructor(container, { onStrike, onHover, onLotusClick, noteCount = 15 }) {
     this.container = container;
     this.onStrike = onStrike;
     this.onHover = onHover;
+    this.onLotusClick = onLotusClick;
     this.noteCount = noteCount === 10 ? 10 : 15;
+    this.finish = DRUM_FINISHES.indigo;
+    this.lotusHovered = false;
 
     this.tongues = [];       // Array of tongue state objects
     this.tongueMeshes = [];  // Raycast targets
@@ -205,7 +257,7 @@ export class TongueDrumScene {
     return tex;
   }
 
-  _createLotusCenterTexture() {
+  _createLotusCenterTexture(darkInk = false) {
     const size = 1024;
     const canvas = document.createElement('canvas');
     canvas.width = size;
@@ -216,21 +268,27 @@ export class TongueDrumScene {
     const cx = size / 2;
     const lotusCy = 415; // Shifted slightly upward so "keyhand協作" sits gracefully right below
 
+    const primaryStroke = darkInk ? 'rgba(24, 34, 52, 0.82)' : 'rgba(230, 194, 122, 0.88)';
+    const softStroke = darkInk ? 'rgba(24, 34, 52, 0.42)' : 'rgba(230, 194, 122, 0.42)';
+    const faintStroke = darkInk ? 'rgba(24, 34, 52, 0.22)' : 'rgba(230, 194, 122, 0.22)';
+    const petalFill = darkInk ? 'rgba(24, 34, 52, 0.12)' : 'rgba(230, 194, 122, 0.13)';
+    const innerAccent = darkInk ? 'rgba(18, 92, 86, 0.72)' : 'rgba(120, 216, 200, 0.68)';
+
     // Subtle outer enclosing engraving ring
-    ctx.strokeStyle = 'rgba(230, 194, 122, 0.42)';
+    ctx.strokeStyle = softStroke;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(cx, size / 2, 476, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(230, 194, 122, 0.22)';
+    ctx.strokeStyle = faintStroke;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(cx, size / 2, 456, 0, Math.PI * 2);
     ctx.stroke();
 
     // Lotus mandala inner halo ring
-    ctx.strokeStyle = 'rgba(230, 194, 122, 0.72)';
+    ctx.strokeStyle = primaryStroke;
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.arc(cx, lotusCy, 275, 0, Math.PI * 2);
@@ -247,15 +305,15 @@ export class TongueDrumScene {
       ctx.moveTo(0, -44);
       ctx.quadraticCurveTo(64, -152, 0, -252);
       ctx.quadraticCurveTo(-64, -152, 0, -44);
-      ctx.fillStyle = 'rgba(230, 194, 122, 0.13)';
+      ctx.fillStyle = petalFill;
       ctx.fill();
       ctx.lineWidth = 4.5;
-      ctx.strokeStyle = 'rgba(230, 194, 122, 0.88)';
+      ctx.strokeStyle = primaryStroke;
       ctx.stroke();
       ctx.restore();
     }
 
-    // 8-petal inner aqua accent lotus
+    // 8-petal inner accent lotus
     for (let i = 0; i < petals; i++) {
       const angle = ((i + 0.5) / petals) * Math.PI * 2;
       ctx.save();
@@ -266,20 +324,20 @@ export class TongueDrumScene {
       ctx.quadraticCurveTo(36, -98, 0, -162);
       ctx.quadraticCurveTo(-36, -98, 0, -32);
       ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(120, 216, 200, 0.68)';
+      ctx.strokeStyle = innerAccent;
       ctx.stroke();
       ctx.restore();
     }
 
-    // Center golden seed dot
+    // Center seed dot
     ctx.beginPath();
     ctx.arc(cx, lotusCy, 24, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(235, 204, 138, 0.9)';
+    ctx.fillStyle = primaryStroke;
     ctx.fill();
 
     // Fine ornamental divider directly below the lotus petals
     const textY = 775;
-    ctx.strokeStyle = 'rgba(230, 194, 122, 0.5)';
+    ctx.strokeStyle = softStroke;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(cx - 170, textY - 56);
@@ -289,7 +347,7 @@ export class TongueDrumScene {
     ctx.stroke();
 
     // Tiny diamond ornament between divider lines
-    ctx.fillStyle = 'rgba(120, 216, 200, 0.85)';
+    ctx.fillStyle = innerAccent;
     ctx.beginPath();
     ctx.moveTo(cx, textY - 64);
     ctx.lineTo(cx + 8, textY - 56);
@@ -298,29 +356,33 @@ export class TongueDrumScene {
     ctx.closePath();
     ctx.fill();
 
-    // Engraved metallic gold "keyhand協作" typography matching the drum's zen aesthetic
-    const goldGrad = ctx.createLinearGradient(cx - 200, textY - 30, cx + 200, textY + 30);
-    goldGrad.addColorStop(0, '#c89f54');
-    goldGrad.addColorStop(0.35, '#f4dca2');
-    goldGrad.addColorStop(0.65, '#e6c27a');
-    goldGrad.addColorStop(1, '#b88f46');
+    // Engraved "keyhand協作" typography matching the drum's finish
+    const textGrad = ctx.createLinearGradient(cx - 200, textY - 30, cx + 200, textY + 30);
+    if (darkInk) {
+      textGrad.addColorStop(0, '#162030');
+      textGrad.addColorStop(0.5, '#2b3b52');
+      textGrad.addColorStop(1, '#121a28');
+    } else {
+      textGrad.addColorStop(0, '#c89f54');
+      textGrad.addColorStop(0.35, '#f4dca2');
+      textGrad.addColorStop(0.65, '#e6c27a');
+      textGrad.addColorStop(1, '#b88f46');
+    }
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '600 66px "Noto Serif TC", "Songti TC", "PMingLiU", Georgia, serif';
 
-    // Recessed laser-etch shadow
-    ctx.shadowColor = 'rgba(4, 8, 16, 0.9)';
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetY = 3;
-    ctx.fillStyle = goldGrad;
+    ctx.shadowColor = darkInk ? 'rgba(255, 255, 255, 0.55)' : 'rgba(4, 8, 16, 0.9)';
+    ctx.shadowBlur = darkInk ? 4 : 10;
+    ctx.shadowOffsetY = darkInk ? 1.5 : 3;
+    ctx.fillStyle = textGrad;
     ctx.fillText('keyhand協作', cx, textY);
 
-    // Subtle crisp metallic highlight stroke
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.lineWidth = 1.2;
-    ctx.strokeStyle = 'rgba(255, 244, 214, 0.35)';
+    ctx.strokeStyle = darkInk ? 'rgba(15, 23, 38, 0.25)' : 'rgba(255, 244, 214, 0.35)';
     ctx.strokeText('keyhand協作', cx, textY);
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -387,14 +449,14 @@ export class TongueDrumScene {
     // Subtle gold decorative collar ring around the rim
     const goldCollarGeo = new THREE.TorusGeometry(radius - 0.03, 0.014, 12, 96);
     const goldCollarMat = new THREE.MeshStandardMaterial({
-      color: '#d8b268',
+      color: this.finish.collarColor,
       metalness: 0.9,
       roughness: 0.25,
     });
-    const goldCollar = new THREE.Mesh(goldCollarGeo, goldCollarMat);
-    goldCollar.rotation.x = Math.PI / 2;
-    goldCollar.position.y = 0.41;
-    this.drumGroup.add(goldCollar);
+    this.goldCollar = new THREE.Mesh(goldCollarGeo, goldCollarMat);
+    this.goldCollar.rotation.x = Math.PI / 2;
+    this.goldCollar.position.y = 0.41;
+    this.drumGroup.add(this.goldCollar);
 
     // 3 rubber feet underneath
     const footGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.14, 24);
@@ -408,17 +470,17 @@ export class TongueDrumScene {
     }
 
     // Center lotus medallion + engraved "keyhand協作" signature on top dome
-    const lotusTex = this._createLotusCenterTexture();
+    const lotusTex = this._createLotusCenterTexture(this.finish.darkLabels);
     const lotusGeo = new THREE.CircleGeometry(0.78, 64);
     const lotusMat = new THREE.MeshBasicMaterial({
       map: lotusTex,
       transparent: true,
       depthWrite: false,
     });
-    const lotusMesh = new THREE.Mesh(lotusGeo, lotusMat);
-    lotusMesh.rotation.x = -Math.PI / 2;
-    lotusMesh.position.y = 1.115;
-    this.drumGroup.add(lotusMesh);
+    this.lotusMesh = new THREE.Mesh(lotusGeo, lotusMat);
+    this.lotusMesh.rotation.x = -Math.PI / 2;
+    this.lotusMesh.position.y = 1.115;
+    this.drumGroup.add(this.lotusMesh);
 
     // Container for dynamic 10-note / 15-note tongues
     this.tonguesGroup = new THREE.Group();
@@ -550,12 +612,12 @@ export class TongueDrumScene {
       tongueGeo.translate(0, -0.005, l * 0.45);
 
       const tongueMat = new THREE.MeshPhysicalMaterial({
-        color: '#22314a',
+        color: this.finish.tongueColor,
         emissive: new THREE.Color('#000000'),
         emissiveIntensity: 0,
-        metalness: 0.84,
-        roughness: 0.25,
-        clearcoat: 0.55,
+        metalness: this.finish.metalness,
+        roughness: Math.max(0.18, this.finish.roughness - 0.04),
+        clearcoat: this.finish.clearcoat,
         clearcoatRoughness: 0.2,
         bumpMap: steelBump,
         bumpScale: 0.008,
@@ -686,6 +748,46 @@ export class TongueDrumScene {
     }
   }
 
+  /**
+   * Changes the metallic finish of the 3D drum without altering the background.
+   * @param {'indigo' | 'green' | 'silver' | 'red'} finishId
+   */
+  setDrumColor(finishId) {
+    const next = DRUM_FINISHES[finishId] || DRUM_FINISHES.indigo;
+    const inkChanged = next.darkLabels !== this.finish.darkLabels;
+    this.finish = next;
+
+    if (this.drumBody?.material) {
+      this.drumBody.material.color.set(next.bodyColor);
+      this.drumBody.material.metalness = next.metalness;
+      this.drumBody.material.roughness = next.roughness;
+      this.drumBody.material.clearcoat = next.clearcoat;
+    }
+
+    if (this.goldCollar?.material) {
+      this.goldCollar.material.color.set(next.collarColor);
+    }
+
+    for (const t of this.tongues) {
+      if (!t?.material) continue;
+      t.material.color.set(next.tongueColor);
+      t.material.metalness = next.metalness;
+      t.material.roughness = Math.max(0.18, next.roughness - 0.04);
+      t.material.clearcoat = next.clearcoat;
+    }
+
+    if (inkChanged) {
+      if (this.lotusMesh?.material) {
+        if (this.lotusMesh.material.map) this.lotusMesh.material.map.dispose();
+        this.lotusMesh.material.map = this._createLotusCenterTexture(next.darkLabels);
+        this.lotusMesh.material.needsUpdate = true;
+      }
+      if (this.currentScale) {
+        this.setScale(this.currentScale);
+      }
+    }
+  }
+
   _createLabelTexture(jianpu, noteName, keyChar, accentColor) {
     const canvas = document.createElement('canvas');
     canvas.width = 256;
@@ -693,30 +795,31 @@ export class TongueDrumScene {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, 256, 320);
 
+    const darkInk = Boolean(this.finish?.darkLabels);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Jianpu numeral (large gold)
+    // Jianpu numeral
     ctx.font = '600 92px "Noto Sans TC", "PingFang TC", system-ui, sans-serif';
-    ctx.fillStyle = accentColor;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
-    ctx.shadowBlur = 8;
+    ctx.fillStyle = darkInk ? '#162030' : accentColor;
+    ctx.shadowColor = darkInk ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.75)';
+    ctx.shadowBlur = darkInk ? 4 : 8;
     ctx.fillText(jianpu, 128, 125);
 
     // Musical note name (e.g. C4)
     ctx.font = '500 38px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillStyle = 'rgba(235, 242, 252, 0.85)';
+    ctx.fillStyle = darkInk ? 'rgba(20, 30, 46, 0.86)' : 'rgba(235, 242, 252, 0.85)';
     ctx.fillText(noteName, 128, 206);
 
     // Small keyboard shortcut badge
     ctx.shadowBlur = 0;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.fillStyle = darkInk ? 'rgba(18, 28, 44, 0.14)' : 'rgba(255, 255, 255, 0.14)';
     ctx.beginPath();
     ctx.roundRect(102, 246, 52, 36, 10);
     ctx.fill();
 
     ctx.font = '600 22px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillStyle = 'rgba(230, 238, 248, 0.75)';
+    ctx.fillStyle = darkInk ? 'rgba(20, 30, 46, 0.85)' : 'rgba(230, 238, 248, 0.75)';
     ctx.fillText(keyChar, 128, 265);
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -814,17 +917,48 @@ export class TongueDrumScene {
     return this.tongues[pitchIndex]?.pan ?? 0;
   }
 
+  /**
+   * Cycles to the next metallic drum finish and returns the new finish config.
+   */
+  cycleDrumColor() {
+    const idx = FINISH_ORDER.indexOf(this.finish.id);
+    const nextId = FINISH_ORDER[(idx + 1) % FINISH_ORDER.length];
+    this.setDrumColor(nextId);
+
+    // Spawn a soft golden-aqua ripple from the central lotus
+    const rippleGeo = new THREE.RingGeometry(0.68, 0.76, 48);
+    rippleGeo.rotateX(-Math.PI / 2);
+    const rippleMat = new THREE.MeshBasicMaterial({
+      color: this.finish.collarColor || '#e6c27a',
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const ripple = new THREE.Mesh(rippleGeo, rippleMat);
+    ripple.position.set(0, 1.14, 0);
+    this.scene.add(ripple);
+    this.ripples.push({ mesh: ripple, age: 0, maxAge: 0.9 });
+
+    return this.finish;
+  }
+
   _initInteraction() {
     this.raycaster = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     const dom = this.renderer.domElement;
     dom.style.touchAction = 'none';
 
-    const getHitIndex = (event) => {
+    const raycastAt = (event) => {
       const rect = dom.getBoundingClientRect();
       this.pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
       this.pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
       this.raycaster.setFromCamera(this.pointer, this.camera);
+    };
+
+    const getHitIndex = (event) => {
+      raycastAt(event);
       const hits = this.raycaster.intersectObjects(this.tongueMeshes, false);
       if (hits.length > 0) {
         return hits[0].object.userData.pitchIndex;
@@ -832,12 +966,19 @@ export class TongueDrumScene {
       return -1;
     };
 
+    const isHitLotus = () => {
+      if (!this.lotusMesh) return false;
+      return this.raycaster.intersectObject(this.lotusMesh, false).length > 0;
+    };
+
     dom.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
       const idx = getHitIndex(e);
-      if (idx !== this.hoveredIndex) {
+      const hitLotus = idx < 0 && isHitLotus();
+      if (idx !== this.hoveredIndex || hitLotus !== this.lotusHovered) {
         this.hoveredIndex = idx;
-        dom.style.cursor = idx >= 0 ? 'pointer' : 'grab';
+        this.lotusHovered = hitLotus;
+        dom.style.cursor = idx >= 0 || hitLotus ? 'pointer' : 'grab';
         if (this.onHover) this.onHover(idx);
       }
     });
@@ -850,6 +991,12 @@ export class TongueDrumScene {
         this.activeTonguePointers.add(e.pointerId);
         this.controls.enabled = false;
         if (this.onStrike) this.onStrike(idx, 0.92);
+      } else if (isHitLotus()) {
+        // Clicking/tapping the center lotus cycles the metallic drum finish
+        this.activeTonguePointers.add(e.pointerId);
+        this.controls.enabled = false;
+        const nextFinish = this.cycleDrumColor();
+        if (this.onLotusClick) this.onLotusClick(nextFinish);
       } else if (this.activeTonguePointers.size === 0) {
         dom.style.cursor = 'grabbing';
       }
@@ -859,7 +1006,7 @@ export class TongueDrumScene {
       this.activeTonguePointers.delete(e.pointerId);
       if (this.activeTonguePointers.size === 0) {
         this.controls.enabled = true;
-        dom.style.cursor = this.hoveredIndex >= 0 ? 'pointer' : 'grab';
+        dom.style.cursor = this.hoveredIndex >= 0 || this.lotusHovered ? 'pointer' : 'grab';
       }
     };
 

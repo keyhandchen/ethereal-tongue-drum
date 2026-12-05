@@ -413,6 +413,52 @@ input[type="range"] {
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
 
+.color-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.color-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.16s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.color-swatch:hover {
+  transform: scale(1.12);
+}
+
+.color-swatch.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px rgba(230, 194, 122, 0.35);
+  transform: scale(1.12);
+}
+
+.swatch-indigo {
+  background: radial-gradient(circle at 30% 30%, #3d567d, #162033 72%);
+}
+
+.swatch-green {
+  background: radial-gradient(circle at 30% 30%, #38a084, #0f3c31 72%);
+}
+
+.swatch-silver {
+  background: radial-gradient(circle at 30% 30%, #eef3f9, #8d99a8 72%);
+}
+
+.swatch-red {
+  background: radial-gradient(circle at 30% 30%, #cc3b50, #55101b 72%);
+}
+
 .toggle-group {
   display: flex;
   align-items: center;
@@ -698,6 +744,37 @@ input[type="range"] {
 
 .speed-row input[type="range"] {
   flex: 1;
+}
+
+.play-mode-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.play-mode-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  padding: 5px 4px;
+  font-size: 11.5px;
+  font-family: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.16s ease;
+}
+
+.play-mode-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(230, 194, 122, 0.35);
+}
+
+.play-mode-btn.active {
+  background: rgba(110, 231, 216, 0.16);
+  color: var(--aqua);
+  border-color: rgba(110, 231, 216, 0.48);
+  font-weight: 600;
 }
 
 /* Song List */
@@ -1186,9 +1263,19 @@ input[type="range"] {
     height: 28px;
   }
 
+  .section-tune .color-group {
+    justify-content: space-between;
+    font-size: 13.5px;
+  }
+
+  .section-tune .color-swatch {
+    width: 30px;
+    height: 30px;
+  }
+
   .section-tune .toggle-group {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(2, 1fr);
     gap: 8px;
   }
 

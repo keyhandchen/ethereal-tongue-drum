@@ -16,6 +16,7 @@ class EtherealDrumApp {
     // Song playback state
     this.activeSong = null;
     this.activeCategory = 'all';
+    this.playMode = 'once'; // 'once' | 'repeat-one' | 'repeat-all'
     this.isPlaying = false;
     this.isPaused = false;
     this.speedMultiplier = 1.0;
@@ -77,6 +78,8 @@ class EtherealDrumApp {
     this.volumeSlider = document.getElementById('volume-slider');
     this.volumeVal = document.getElementById('volume-val');
 
+    this.colorSwatches = document.querySelectorAll('.color-swatch');
+    this.btnToggleStrikeMode = document.getElementById('toggle-strike-mode');
     this.btnToggleLabels = document.getElementById('toggle-labels');
     this.btnToggleMallet = document.getElementById('toggle-mallet');
     this.btnResetCamera = document.getElementById('reset-camera');
@@ -90,6 +93,7 @@ class EtherealDrumApp {
     this.noteRibbon = document.getElementById('note-ribbon');
     this.speedSlider = document.getElementById('speed-slider');
     this.speedVal = document.getElementById('speed-val');
+    this.playModeBtns = document.querySelectorAll('.play-mode-btn');
 
     this.categoryTabsEl = document.getElementById('category-tabs');
     this.songListEl = document.getElementById('song-list');
@@ -101,6 +105,15 @@ class EtherealDrumApp {
     this.scene = new TongueDrumScene(this.canvasContainer, {
       noteCount: this.noteCount,
       onStrike: (pitchIndex, velocity) => this.playTongue(pitchIndex, velocity),
+      onLotusClick: (finish) => {
+        this._syncColorSwatches(finish.id);
+        this.noteJianpu.textContent = '✿';
+        this.noteName.textContent = `鼓身烤漆：${finish.name}`;
+        this.noteFreq.textContent = '點擊中央蓮花切換顏色';
+        this.noteReadout.classList.remove('pulse');
+        void this.noteReadout.offsetWidth;
+        this.noteReadout.classList.add('pulse');
+      },
       onHover: (pitchIndex) => {
         if (pitchIndex >= 0 && !this.isPlaying) {
           const n = this.currentScale.notes[pitchIndex];
@@ -253,10 +266,17 @@ class EtherealDrumApp {
   }
 
   _songNeeds15Notes(song) {
-    // In C/D Major, index 9 is B4 in 15-note mode vs C5 in 10-note mode;
+    // In C/D/G Major, index 9 is 7 (Si) in 15-note mode vs high 1 in 10-note mode;
     // any song reaching index >= 9 in major or >= 10 in minor/pentatonic uses 15-note mode.
-    const maxIdx = Math.max(...song.notes.map(([p]) => p));
-    if (song.scaleId === 'c-major' || song.scaleId === 'd-major') {
+    let maxIdx = 0;
+    for (const [p] of song.notes) {
+      if (Array.isArray(p)) {
+        for (const n of p) if (n > maxIdx) maxIdx = n;
+      } else if (p > maxIdx) {
+        maxIdx = p;
+      }
+    }
+    if (song.scaleId === 'c-major' || song.scaleId === 'd-major' || song.scaleId === 'g-major') {
       return maxIdx >= 9;
     }
     return maxIdx >= 10;
@@ -398,6 +418,32 @@ class EtherealDrumApp {
     const notes = this.activeSong.notes;
     if (this.noteIndex >= notes.length) {
       this.playerProgress.style.width = '100%';
+      if (this.playMode === 'repeat-one') {
+        const current = this.activeSong;
+        this.noteIndex = 0;
+        this.nextNoteTimer = setTimeout(() => {
+          if (this.isPlaying && this.activeSong === current) {
+            this._scheduleNextNote();
+          }
+        }, 1400);
+        return;
+      }
+
+      if (this.playMode === 'repeat-all') {
+        const pool = this.activeCategory === 'all'
+          ? PUBLIC_DOMAIN_SONGS
+          : PUBLIC_DOMAIN_SONGS.filter((s) => s.category === this.activeCategory);
+        const list = pool.length > 0 ? pool : PUBLIC_DOMAIN_SONGS;
+        const currIdx = list.findIndex((s) => s.id === this.activeSong.id);
+        const nextSong = list[(currIdx + 1) % list.length];
+        this.nextNoteTimer = setTimeout(() => {
+          if (this.isPlaying) {
+            this.startSong(nextSong);
+          }
+        }, 1600);
+        return;
+      }
+
       this.isPlaying = false;
       this.playerCard.classList.remove('is-playing');
       this.btnPlayPause.textContent = '▶';
@@ -406,8 +452,16 @@ class EtherealDrumApp {
       return;
     }
 
-    const [pitchIndex, beats, velocity = 0.84] = notes[this.noteIndex];
-    this.playTongue(pitchIndex, velocity);
+    const [pitchSpec, beats, velocity = 0.84] = notes[this.noteIndex];
+    if (Array.isArray(pitchSpec)) {
+      pitchSpec.forEach((p, idx) => {
+        // Slight softer touch on bass accompaniment (idx 0) so melody sings clearly
+        const v = idx === 0 && pitchSpec.length > 1 ? velocity * 0.78 : velocity;
+        this.playTongue(p, v);
+      });
+    } else {
+      this.playTongue(pitchSpec, velocity);
+    }
     this._renderRibbon(this.noteIndex);
 
     const progress = ((this.noteIndex + 1) / notes.length) * 100;
@@ -430,7 +484,8 @@ class EtherealDrumApp {
 
     this.noteRibbon.innerHTML = '';
     for (let i = start; i < end; i++) {
-      const [pitchIdx] = notes[i];
+      const [pitchSpec] = notes[i];
+      const pitchIdx = Array.isArray(pitchSpec) ? pitchSpec[pitchSpec.length - 1] : pitchSpec;
       const info = this.currentScale.notes[pitchIdx];
       const chip = document.createElement('span');
       chip.className = 'ribbon-chip' + (i === currentIdx ? ' current' : '');
@@ -599,6 +654,14 @@ class EtherealDrumApp {
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
 
+  _syncColorSwatches(colorId) {
+    this.colorSwatches.forEach((s) => {
+      const active = s.dataset.color === colorId;
+      s.classList.toggle('active', active);
+      s.setAttribute('aria-pressed', String(active));
+    });
+  }
+
   _bindControls() {
     // Unlock Web Audio immediately on first touch (iOS / Android mobile)
     const unlockAudio = () => {
@@ -649,6 +712,35 @@ class EtherealDrumApp {
       this.speedMultiplier = v;
       this.speedVal.textContent = `${v.toFixed(1)}x`;
     });
+
+    // Playback mode: once / repeat-one / repeat-all
+    this.playModeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.playMode = btn.dataset.playMode || 'once';
+        this.playModeBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+      });
+    });
+
+    this.colorSwatches.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const colorId = btn.dataset.color || 'indigo';
+        this.scene.setDrumColor(colorId);
+        this._syncColorSwatches(colorId);
+      });
+    });
+
+    if (this.btnToggleStrikeMode) {
+      this.btnToggleStrikeMode.addEventListener('click', () => {
+        const nextMode = this.audio.strikeMode === 'mallet' ? 'hand' : 'mallet';
+        this.audio.setStrikeMode(nextMode);
+        this.btnToggleStrikeMode.textContent = nextMode === 'mallet' ? '橡膠鼓槌' : '徒手敲擊';
+        this.btnToggleStrikeMode.classList.toggle('active', nextMode === 'mallet');
+      });
+    }
 
     this.btnToggleLabels.addEventListener('click', () => {
       const next = !this.btnToggleLabels.classList.contains('active');

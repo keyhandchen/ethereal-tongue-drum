@@ -1,13 +1,15 @@
 /**
- * Web Audio API Steel Tongue Drum Synthesizer (空靈鼓音色合成引擎)
+ * Physical-Modeling Steel Tongue Drum Synthesizer (空靈鼓物理建模音色引擎)
  *
- * Models the acoustic characteristics of a steel tongue drum:
- * 1. Pure, warm fundamental sine tone with rounded attack and long meditative decay
- * 2. Tuned 2nd harmonic (~2.001x) for ethereal "halo" shimmer
- * 3. Subtle 3rd steel overtone (~2.992x) that fades quickly for metallic sweetness
- * 4. Hollow steel chamber body resonance (short low-frequency thump)
- * 5. Soft rubber/felt mallet strike transient
- * 6. Procedural stereo convolution reverb for spaciousness
+ * Models the real acoustics of a 14-inch lotus steel tongue drum:
+ * 1. Fundamental mode (f0) + coupled steel-shell secondary sine (+1.8 Hz beating)
+ *    for the iconic meditative "嗡——" breathing sustain tail
+ * 2. Tuned lotus octave overtone (2.0012 * f0)
+ * 3. Cantilever steel-tongue inharmonic modes (2.756 * f0 & 4.18 * f0)
+ *    for authentic "water-drop" struck-steel character
+ * 4. Fixed Helmholtz hollow steel chamber resonance (~124 Hz)
+ * 5. Switchable strike excitation: Rubber Mallet (橡膠鼓槌) vs Bare Hand (徒手敲擊)
+ * 6. Studio warmth EQ + stereo meditation-room convolution reverb
  */
 
 export class TongueDrumAudioEngine {
@@ -20,9 +22,10 @@ export class TongueDrumAudioEngine {
     this.compressor = null;
     this.noiseBuffer = null;
 
-    this.volume = 0.82;
+    this.volume = 0.84;
     this.reverbMix = 0.42;
     this.sustainScale = 1.0;
+    this.strikeMode = 'mallet'; // 'mallet' | 'hand'
 
     // MediaRecorder audio capture state
     this.recordDest = null;
@@ -36,11 +39,23 @@ export class TongueDrumAudioEngine {
       this.ctx = new AudioCtx();
 
       this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -14;
+      this.compressor.threshold.value = -13;
       this.compressor.knee.value = 18;
-      this.compressor.ratio.value = 4;
-      this.compressor.attack.value = 0.005;
-      this.compressor.release.value = 0.25;
+      this.compressor.ratio.value = 3.5;
+      this.compressor.attack.value = 0.004;
+      this.compressor.release.value = 0.28;
+
+      // Studio warmth EQ: subtle woody body boost + silky high roll-off
+      const warmthEq = this.ctx.createBiquadFilter();
+      warmthEq.type = 'peaking';
+      warmthEq.frequency.value = 240;
+      warmthEq.Q.value = 0.9;
+      warmthEq.gain.value = 2.2;
+
+      const airFilter = this.ctx.createBiquadFilter();
+      airFilter.type = 'lowpass';
+      airFilter.frequency.value = 6200;
+      airFilter.Q.value = 0.5;
 
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.volume;
@@ -50,18 +65,25 @@ export class TongueDrumAudioEngine {
       this._applyReverbMix();
 
       this.convolver = this.ctx.createConvolver();
-      this.convolver.buffer = this._createReverbImpulse(3.2, 2.6);
+      this.convolver.buffer = this._createReverbImpulse(3.4, 2.5);
 
-      // Warm low-pass on reverb return so tail stays silky, never harsh
-      const reverbFilter = this.ctx.createBiquadFilter();
-      reverbFilter.type = 'lowpass';
-      reverbFilter.frequency.value = 2800;
+      // Silky low-pass + high-pass on reverb return so room tail never gets muddy
+      const reverbLP = this.ctx.createBiquadFilter();
+      reverbLP.type = 'lowpass';
+      reverbLP.frequency.value = 2600;
 
-      this.dryGain.connect(this.compressor);
+      const reverbHP = this.ctx.createBiquadFilter();
+      reverbHP.type = 'highpass';
+      reverbHP.frequency.value = 160;
+
+      this.dryGain.connect(warmthEq);
       this.wetGain.connect(this.convolver);
-      this.convolver.connect(reverbFilter);
-      reverbFilter.connect(this.compressor);
+      this.convolver.connect(reverbHP);
+      reverbHP.connect(reverbLP);
+      reverbLP.connect(warmthEq);
 
+      warmthEq.connect(airFilter);
+      airFilter.connect(this.compressor);
       this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
 
@@ -70,7 +92,7 @@ export class TongueDrumAudioEngine {
         this.masterGain.connect(this.recordDest);
       }
 
-      this.noiseBuffer = this._createNoiseBuffer(0.08);
+      this.noiseBuffer = this._createNoiseBuffer(0.09);
     }
 
     if (this.ctx.state === 'suspended') {
@@ -94,15 +116,19 @@ export class TongueDrumAudioEngine {
     this.sustainScale = Math.max(0.5, Math.min(1.6, val));
   }
 
+  setStrikeMode(mode) {
+    this.strikeMode = mode === 'hand' ? 'hand' : 'mallet';
+  }
+
   _applyReverbMix() {
     if (!this.dryGain || !this.wetGain || !this.ctx) return;
     const now = this.ctx.currentTime;
-    this.dryGain.gain.setTargetAtTime(1.0 - this.reverbMix * 0.35, now, 0.03);
-    this.wetGain.gain.setTargetAtTime(this.reverbMix * 0.85, now, 0.03);
+    this.dryGain.gain.setTargetAtTime(1.0 - this.reverbMix * 0.32, now, 0.03);
+    this.wetGain.gain.setTargetAtTime(this.reverbMix * 0.82, now, 0.03);
   }
 
   /**
-   * Play a steel tongue drum note.
+   * Play a physically modeled steel tongue drum note.
    * @param {number} freq - Fundamental frequency in Hz
    * @param {object} options - { velocity: 0..1, pan: -1..1 }
    */
@@ -110,31 +136,35 @@ export class TongueDrumAudioEngine {
     this.ensureContext();
     const ctx = this.ctx;
     const now = ctx.currentTime;
+    const isHand = this.strikeMode === 'hand';
 
-    // Lower notes naturally sustain slightly longer than higher notes
-    const pitchFactor = Math.max(0.65, Math.min(1.35, 300 / freq));
-    const decayBase = 3.2 * pitchFactor * this.sustainScale;
+    // Lower tongues naturally ring significantly longer than higher tongues
+    const pitchFactor = Math.max(0.62, Math.min(1.42, Math.pow(320 / freq, 0.55)));
+    const decayBase = (isHand ? 3.1 : 3.9) * pitchFactor * this.sustainScale;
 
-    // Per-note output bus with stereo panner
+    // Per-note stereo bus
     const noteBus = ctx.createGain();
-    noteBus.gain.value = 0.55 * velocity;
+    noteBus.gain.value = 0.56 * velocity;
 
     const panner = ctx.createStereoPanner();
-    panner.pan.value = Math.max(-0.55, Math.min(0.55, pan * 0.55));
+    panner.pan.value = Math.max(-0.55, Math.min(0.55, pan * 0.52));
     noteBus.connect(panner);
     panner.connect(this.dryGain);
     panner.connect(this.wetGain);
 
-    // 1. Fundamental tone (pure warm sine with gentle pitch bloom)
+    // ------------------------------------------------------------------
+    // 1. Primary Fundamental (f0) — warm, rounded steel tongue resonance
+    // ------------------------------------------------------------------
     const osc1 = ctx.createOscillator();
     const gain1 = ctx.createGain();
     osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(freq * 1.004, now);
-    osc1.frequency.exponentialRampToValueAtTime(freq, now + 0.045);
+    osc1.frequency.setValueAtTime(freq * 1.0035, now);
+    osc1.frequency.exponentialRampToValueAtTime(freq, now + 0.038);
 
+    const attack1 = isHand ? 0.016 : 0.009;
     gain1.gain.setValueAtTime(0.0001, now);
-    gain1.gain.linearRampToValueAtTime(0.92, now + 0.012);
-    gain1.gain.exponentialRampToValueAtTime(0.32, now + decayBase * 0.35);
+    gain1.gain.linearRampToValueAtTime(0.88, now + attack1);
+    gain1.gain.exponentialRampToValueAtTime(0.36, now + decayBase * 0.32);
     gain1.gain.exponentialRampToValueAtTime(0.0001, now + decayBase);
 
     osc1.connect(gain1);
@@ -142,15 +172,38 @@ export class TongueDrumAudioEngine {
     osc1.start(now);
     osc1.stop(now + decayBase + 0.05);
 
-    // 2. Ethereal 2nd harmonic (octave shimmer with tiny natural detune for beating)
+    // ------------------------------------------------------------------
+    // 1b. Coupled Shell Breathing Mode (f0 + ~1.9 Hz)
+    // Creates the authentic slow "嗡——嗡——" acoustic beating in the tail
+    // ------------------------------------------------------------------
+    const oscBeat = ctx.createOscillator();
+    const gainBeat = ctx.createGain();
+    oscBeat.type = 'sine';
+    const beatHz = 1.55 + Math.min(1.4, freq / 520); // ~1.9–2.9 Hz gentle pulse
+    oscBeat.frequency.setValueAtTime(freq + beatHz, now);
+
+    const decayBeat = decayBase * 0.92;
+    gainBeat.gain.setValueAtTime(0.0001, now);
+    gainBeat.gain.linearRampToValueAtTime(0.15, now + 0.065);
+    gainBeat.gain.exponentialRampToValueAtTime(0.0001, now + decayBeat);
+
+    oscBeat.connect(gainBeat);
+    gainBeat.connect(noteBus);
+    oscBeat.start(now);
+    oscBeat.stop(now + decayBeat + 0.05);
+
+    // ------------------------------------------------------------------
+    // 2. Tuned Lotus Octave Overtone (2.0012 * f0)
+    // ------------------------------------------------------------------
     const osc2 = ctx.createOscillator();
     const gain2 = ctx.createGain();
     osc2.type = 'sine';
-    osc2.frequency.setValueAtTime(freq * 2.0015, now);
+    osc2.frequency.setValueAtTime(freq * 2.0012, now);
 
-    const decay2 = decayBase * 0.58;
+    const decay2 = decayBase * (isHand ? 0.36 : 0.54);
+    const amp2 = (isHand ? 0.11 : 0.22) * velocity;
     gain2.gain.setValueAtTime(0.0001, now);
-    gain2.gain.linearRampToValueAtTime(0.24 * velocity, now + 0.009);
+    gain2.gain.linearRampToValueAtTime(amp2, now + (isHand ? 0.012 : 0.007));
     gain2.gain.exponentialRampToValueAtTime(0.0001, now + decay2);
 
     osc2.connect(gain2);
@@ -158,64 +211,106 @@ export class TongueDrumAudioEngine {
     osc2.start(now);
     osc2.stop(now + decay2 + 0.05);
 
-    // 3. Subtle 3rd steel-tongue harmonic (gentle bell sweetness)
-    const osc3 = ctx.createOscillator();
-    const gain3 = ctx.createGain();
-    osc3.type = 'sine';
-    osc3.frequency.setValueAtTime(freq * 2.988, now);
+    // ------------------------------------------------------------------
+    // 3. Cantilever Steel-Tongue Inharmonic Mode (~2.756 * f0)
+    // Gives the unmistakable "water-drop / struck steel" signature
+    // ------------------------------------------------------------------
+    const mode2Freq = freq * 2.756;
+    if (mode2Freq < 5200) {
+      const oscSteel1 = ctx.createOscillator();
+      const gainSteel1 = ctx.createGain();
+      oscSteel1.type = 'sine';
+      oscSteel1.frequency.setValueAtTime(mode2Freq, now);
 
-    const decay3 = decayBase * 0.24;
-    gain3.gain.setValueAtTime(0.0001, now);
-    gain3.gain.linearRampToValueAtTime(0.075 * velocity, now + 0.006);
-    gain3.gain.exponentialRampToValueAtTime(0.0001, now + decay3);
+      const decaySteel1 = (isHand ? 0.16 : 0.34) * pitchFactor;
+      const ampSteel1 = (isHand ? 0.028 : 0.088) * velocity;
+      gainSteel1.gain.setValueAtTime(0.0001, now);
+      gainSteel1.gain.linearRampToValueAtTime(ampSteel1, now + 0.004);
+      gainSteel1.gain.exponentialRampToValueAtTime(0.0001, now + decaySteel1);
 
-    osc3.connect(gain3);
-    gain3.connect(noteBus);
-    osc3.start(now);
-    osc3.stop(now + decay3 + 0.05);
+      oscSteel1.connect(gainSteel1);
+      gainSteel1.connect(noteBus);
+      oscSteel1.start(now);
+      oscSteel1.stop(now + decaySteel1 + 0.04);
+    }
 
-    // 4. Hollow chamber cavity thump (warm woody low-end body resonance)
-    const bodyOsc = ctx.createOscillator();
-    const bodyGain = ctx.createGain();
-    bodyOsc.type = 'triangle';
-    const bodyFreq = Math.max(95, Math.min(175, freq * 0.5));
-    bodyOsc.frequency.setValueAtTime(bodyFreq * 1.15, now);
-    bodyOsc.frequency.exponentialRampToValueAtTime(bodyFreq * 0.88, now + 0.09);
+    // ------------------------------------------------------------------
+    // 4. High Steel-Tip Sheen Mode (~4.18 * f0, ultra-brief transient)
+    // ------------------------------------------------------------------
+    const mode3Freq = freq * 4.18;
+    if (!isHand && mode3Freq < 6000) {
+      const oscSteel2 = ctx.createOscillator();
+      const gainSteel2 = ctx.createGain();
+      oscSteel2.type = 'sine';
+      oscSteel2.frequency.setValueAtTime(mode3Freq, now);
 
-    const bodyFilter = ctx.createBiquadFilter();
-    bodyFilter.type = 'lowpass';
-    bodyFilter.frequency.value = 320;
+      const decaySteel2 = 0.075 * pitchFactor;
+      gainSteel2.gain.setValueAtTime(0.0001, now);
+      gainSteel2.gain.linearRampToValueAtTime(0.032 * velocity, now + 0.0025);
+      gainSteel2.gain.exponentialRampToValueAtTime(0.0001, now + decaySteel2);
 
-    bodyGain.gain.setValueAtTime(0.0001, now);
-    bodyGain.gain.linearRampToValueAtTime(0.18 * velocity, now + 0.005);
-    bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+      oscSteel2.connect(gainSteel2);
+      gainSteel2.connect(noteBus);
+      oscSteel2.start(now);
+      oscSteel2.stop(now + decaySteel2 + 0.03);
+    }
 
-    bodyOsc.connect(bodyFilter);
-    bodyFilter.connect(bodyGain);
-    bodyGain.connect(noteBus);
-    bodyOsc.start(now);
-    bodyOsc.stop(now + 0.18);
+    // ------------------------------------------------------------------
+    // 5. Fixed Helmholtz Hollow Steel Chamber Resonance (~124 Hz)
+    // Shared air-cavity resonance of the hollow drum body
+    // ------------------------------------------------------------------
+    const cavityOsc = ctx.createOscillator();
+    const cavityGain = ctx.createGain();
+    cavityOsc.type = 'triangle';
+    const cavityBase = 124; // Fixed 14-inch steel drum Helmholtz air cavity
+    cavityOsc.frequency.setValueAtTime(cavityBase * 1.12, now);
+    cavityOsc.frequency.exponentialRampToValueAtTime(cavityBase * 0.96, now + 0.085);
 
-    // 5. Soft felt/rubber mallet strike transient
+    const cavityFilter = ctx.createBiquadFilter();
+    cavityFilter.type = 'lowpass';
+    cavityFilter.frequency.value = 260;
+
+    const cavityAmp = (isHand ? 0.28 : 0.16) * velocity;
+    const cavityDecay = isHand ? 0.19 : 0.14;
+    cavityGain.gain.setValueAtTime(0.0001, now);
+    cavityGain.gain.linearRampToValueAtTime(cavityAmp, now + 0.006);
+    cavityGain.gain.exponentialRampToValueAtTime(0.0001, now + cavityDecay);
+
+    cavityOsc.connect(cavityFilter);
+    cavityFilter.connect(cavityGain);
+    cavityGain.connect(noteBus);
+    cavityOsc.start(now);
+    cavityOsc.stop(now + cavityDecay + 0.04);
+
+    // ------------------------------------------------------------------
+    // 6. Mallet Rubber Bounce / Hand Skin Tap Transient
+    // ------------------------------------------------------------------
     if (this.noiseBuffer) {
       const noise = ctx.createBufferSource();
       noise.buffer = this.noiseBuffer;
 
-      const bandpass = ctx.createBiquadFilter();
-      bandpass.type = 'bandpass';
-      bandpass.frequency.value = Math.min(2200, freq * 3.5);
-      bandpass.Q.value = 1.6;
+      const strikeFilter = ctx.createBiquadFilter();
+      if (isHand) {
+        strikeFilter.type = 'lowpass';
+        strikeFilter.frequency.value = 640;
+      } else {
+        strikeFilter.type = 'bandpass';
+        strikeFilter.frequency.value = Math.max(750, Math.min(1800, freq * 2.6));
+        strikeFilter.Q.value = 1.9;
+      }
 
       const noiseGain = ctx.createGain();
+      const nAmp = (isHand ? 0.14 : 0.11) * velocity;
+      const nDecay = isHand ? 0.042 : 0.024;
       noiseGain.gain.setValueAtTime(0.0001, now);
-      noiseGain.gain.linearRampToValueAtTime(0.12 * velocity, now + 0.003);
-      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
+      noiseGain.gain.linearRampToValueAtTime(nAmp, now + 0.003);
+      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + nDecay);
 
-      noise.connect(bandpass);
-      bandpass.connect(noiseGain);
+      noise.connect(strikeFilter);
+      strikeFilter.connect(noiseGain);
       noiseGain.connect(noteBus);
       noise.start(now);
-      noise.stop(now + 0.045);
+      noise.stop(now + nDecay + 0.02);
     }
   }
 
@@ -225,7 +320,7 @@ export class TongueDrumAudioEngine {
     const buffer = this.ctx.createBuffer(1, length, sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.25));
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (length * 0.24));
     }
     return buffer;
   }
@@ -239,10 +334,18 @@ export class TongueDrumAudioEngine {
       const data = impulse.getChannelData(ch);
       for (let i = 0; i < length; i++) {
         const t = i / length;
-        // Smooth fade-in to avoid metallic pre-ringing, exponential tail
-        const env = Math.min(1, i / (sampleRate * 0.025)) * Math.pow(1 - t, decayPower);
+        // Soft room onset + silky stereo tail
+        const env = Math.min(1, i / (sampleRate * 0.022)) * Math.pow(1 - t, decayPower);
         data[i] = (Math.random() * 2 - 1) * env;
       }
+      // Subtle warm wooden-room early reflections (14ms, 27ms, 43ms)
+      const taps = ch === 0 ? [0.014, 0.029, 0.046] : [0.017, 0.033, 0.051];
+      taps.forEach((sec, idx) => {
+        const pos = Math.floor(sec * sampleRate);
+        if (pos < length) {
+          data[pos] += (0.28 / (idx + 1)) * (idx % 2 === 0 ? 1 : -1);
+        }
+      });
     }
     return impulse;
   }
