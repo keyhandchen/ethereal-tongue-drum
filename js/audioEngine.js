@@ -314,6 +314,182 @@ export class TongueDrumAudioEngine {
     }
   }
 
+  /**
+   * Plays a warm, intimate felt-piano accompaniment chord (slightly rolled).
+   * @param {number[]} freqs - Array of chord frequencies in Hz (low to high)
+   * @param {object} options - { velocity: 0..1, durationSec: number }
+   */
+  playPianoChord(freqs, { velocity = 0.42, durationSec = 2.6 } = {}) {
+    if (!freqs || freqs.length === 0) return;
+    this.ensureContext();
+    const ctx = this.ctx;
+    const baseNow = ctx.currentTime;
+    const sustain = Math.max(1.4, Math.min(4.8, durationSec));
+
+    freqs.forEach((freq, idx) => {
+      // Gentle human hand roll (~28ms between voices)
+      const t0 = baseNow + idx * 0.028;
+
+      const voiceBus = ctx.createGain();
+      // Keep bass slightly warmer, upper voices delicate so steel drum stays foreground
+      const voiceScale = idx === 0 ? 0.32 : 0.24;
+      voiceBus.gain.value = voiceScale * velocity;
+
+      // Subtle stereo piano spread (low strings left -> upper strings right)
+      const panner = ctx.createStereoPanner();
+      const spread = freqs.length > 1 ? (idx / (freqs.length - 1)) * 0.5 - 0.25 : 0;
+      panner.pan.value = spread;
+
+      // Warm felt-piano dynamic lowpass filter (bright hammer -> silky decay)
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(Math.min(2400, freq * 6.5), t0);
+      filter.frequency.exponentialRampToValueAtTime(Math.max(380, freq * 2.1), t0 + sustain * 0.55);
+      filter.Q.value = 0.6;
+
+      // Dual slightly detuned oscillators (warm triangle + pure sine)
+      const oscA = ctx.createOscillator();
+      const oscB = ctx.createOscillator();
+      oscA.type = 'triangle';
+      oscB.type = 'sine';
+      oscA.frequency.setValueAtTime(freq, t0);
+      oscB.frequency.setValueAtTime(freq * 1.0012, t0);
+
+      const gainA = ctx.createGain();
+      const gainB = ctx.createGain();
+      gainA.gain.value = 0.52;
+      gainB.gain.value = 0.62;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(1.0, t0 + 0.016);
+      env.gain.exponentialRampToValueAtTime(0.38, t0 + sustain * 0.38);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + sustain);
+
+      oscA.connect(gainA);
+      oscB.connect(gainB);
+      gainA.connect(filter);
+      gainB.connect(filter);
+      filter.connect(env);
+      env.connect(voiceBus);
+      voiceBus.connect(panner);
+      panner.connect(this.dryGain);
+      panner.connect(this.wetGain);
+
+      oscA.start(t0);
+      oscB.start(t0);
+      oscA.stop(t0 + sustain + 0.06);
+      oscB.stop(t0 + sustain + 0.06);
+    });
+  }
+
+  /**
+   * Plays a warm nylon/acoustic fingerstyle guitar chord strum (with gentle
+   * mid-measure fingerpick shimmer on sustained measures).
+   * @param {number[]} freqs - Array of chord frequencies in Hz (low to high)
+   * @param {object} options - { velocity: 0..1, durationSec: number }
+   */
+  playGuitarChord(freqs, { velocity = 0.44, durationSec = 2.6 } = {}) {
+    if (!freqs || freqs.length === 0) return;
+    this.ensureContext();
+    const ctx = this.ctx;
+    const baseNow = ctx.currentTime;
+    const sustain = Math.max(1.3, Math.min(4.4, durationSec));
+
+    const pluckString = (freq, t0, gainScale, decaySec, panVal) => {
+      const voiceBus = ctx.createGain();
+      voiceBus.gain.value = gainScale * velocity;
+
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = panVal;
+
+      // Acoustic guitar wooden body warmth (~195 Hz)
+      const bodyEq = ctx.createBiquadFilter();
+      bodyEq.type = 'peaking';
+      bodyEq.frequency.value = 195;
+      bodyEq.Q.value = 1.1;
+      bodyEq.gain.value = 2.4;
+
+      // Fast-closing plucked string lowpass (Karplus-Strong-like brightness decay)
+      const stringFilter = ctx.createBiquadFilter();
+      stringFilter.type = 'lowpass';
+      stringFilter.frequency.setValueAtTime(Math.min(3400, freq * 9.5), t0);
+      stringFilter.frequency.exponentialRampToValueAtTime(Math.max(480, freq * 2.5), t0 + 0.12);
+      stringFilter.frequency.exponentialRampToValueAtTime(Math.max(300, freq * 1.45), t0 + decaySec * 0.72);
+      stringFilter.Q.value = 0.9;
+
+      // Plucked string oscillators: sawtooth harmonics + warm triangle fundamental
+      const oscSaw = ctx.createOscillator();
+      const oscTri = ctx.createOscillator();
+      oscSaw.type = 'sawtooth';
+      oscTri.type = 'triangle';
+      oscSaw.frequency.setValueAtTime(freq, t0);
+      oscTri.frequency.setValueAtTime(freq * 1.0008, t0);
+
+      const gSaw = ctx.createGain();
+      const gTri = ctx.createGain();
+      gSaw.gain.value = 0.34;
+      gTri.gain.value = 0.66;
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.linearRampToValueAtTime(1.0, t0 + 0.006);
+      env.gain.exponentialRampToValueAtTime(0.42, t0 + 0.16);
+      env.gain.exponentialRampToValueAtTime(0.0001, t0 + decaySec);
+
+      oscSaw.connect(gSaw);
+      oscTri.connect(gTri);
+      gSaw.connect(stringFilter);
+      gTri.connect(stringFilter);
+      stringFilter.connect(bodyEq);
+      bodyEq.connect(env);
+      env.connect(voiceBus);
+      voiceBus.connect(panner);
+      panner.connect(this.dryGain);
+      panner.connect(this.wetGain);
+
+      oscSaw.start(t0);
+      oscTri.start(t0);
+      oscSaw.stop(t0 + decaySec + 0.05);
+      oscTri.stop(t0 + decaySec + 0.05);
+
+      // Subtle fingertip/nylon pluck transient noise burst
+      const pluckBuf = this._createNoiseBuffer(0.018);
+      const pluckNoise = ctx.createBufferSource();
+      pluckNoise.buffer = pluckBuf;
+      const pluckBp = ctx.createBiquadFilter();
+      pluckBp.type = 'bandpass';
+      pluckBp.frequency.value = Math.min(2600, Math.max(1100, freq * 5.2));
+      pluckBp.Q.value = 1.6;
+      const pluckGain = ctx.createGain();
+      pluckGain.gain.setValueAtTime(0.11 * gainScale * velocity, t0);
+      pluckGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.016);
+
+      pluckNoise.connect(pluckBp);
+      pluckBp.connect(pluckGain);
+      pluckGain.connect(panner);
+      pluckNoise.start(t0);
+      pluckNoise.stop(t0 + 0.02);
+    };
+
+    // Natural down-strum stagger (~36ms per string from bass to treble)
+    freqs.forEach((freq, idx) => {
+      const t0 = baseNow + idx * 0.036;
+      const gainScale = idx === 0 ? 0.34 : 0.25;
+      const panVal = freqs.length > 1 ? (idx / (freqs.length - 1)) * 0.44 - 0.22 : 0;
+      pluckString(freq, t0, gainScale, sustain, panVal);
+    });
+
+    // Gentle fingerstyle upper-string echo on longer measures
+    if (sustain >= 2.2 && freqs.length >= 3) {
+      const midTime = baseNow + sustain * 0.48;
+      const upper = freqs.slice(-2);
+      upper.forEach((freq, i) => {
+        pluckString(freq, midTime + i * 0.055, 0.14, sustain * 0.55, 0.1 + i * 0.1);
+      });
+    }
+  }
+
   _createNoiseBuffer(durationSec) {
     const sampleRate = this.ctx.sampleRate;
     const length = Math.floor(sampleRate * durationSec);

@@ -459,6 +459,40 @@ input[type="range"] {
   background: radial-gradient(circle at 30% 30%, #cc3b50, #55101b 72%);
 }
 
+.accompaniment-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.accomp-btn {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: all 0.18s ease;
+}
+
+.accomp-btn:hover {
+  color: var(--text-primary);
+}
+
+.accomp-btn.active {
+  background: rgba(230, 194, 122, 0.18);
+  color: var(--gold);
+  border-color: rgba(230, 194, 122, 0.48);
+}
+
 .toggle-group {
   display: flex;
   align-items: center;
@@ -1316,6 +1350,19 @@ input[type="range"] {
   .section-tune .color-swatch {
     width: 30px;
     height: 30px;
+  }
+
+  .section-tune .accompaniment-group {
+    width: 100%;
+    justify-content: space-between;
+    padding: 4px 10px;
+  }
+
+  .section-tune .accomp-btn {
+    flex: 1;
+    padding: 7px 8px;
+    font-size: 13px;
+    text-align: center;
   }
 
   .section-tune .toggle-group {

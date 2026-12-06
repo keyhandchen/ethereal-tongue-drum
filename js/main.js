@@ -2,6 +2,7 @@ import { SCALES, getScale, KEY_BINDINGS } from './scales.js';
 import { TongueDrumAudioEngine } from './audioEngine.js';
 import { TongueDrumScene } from './drumScene.js';
 import { PUBLIC_DOMAIN_SONGS } from './songs.js';
+import { buildPianoChordMap } from './pianoHarmony.js';
 
 /**
  * Main Application Controller (支援 10音 / 15音 切換 + 手機觸控調奏)
@@ -15,6 +16,8 @@ class EtherealDrumApp {
 
     // Song playback state
     this.activeSong = null;
+    this.activeChordMap = null;
+    this.accompanimentMode = 'piano'; // 'piano' | 'guitar' | 'off'
     this.activeCategory = 'all';
     this.playMode = 'once'; // 'once' | 'repeat-one' | 'repeat-all'
     this.isPlaying = false;
@@ -79,6 +82,7 @@ class EtherealDrumApp {
     this.volumeVal = document.getElementById('volume-val');
 
     this.colorSwatches = document.querySelectorAll('.color-swatch');
+    this.accompBtns = document.querySelectorAll('.accomp-btn');
     this.btnToggleStrikeMode = document.getElementById('toggle-strike-mode');
     this.btnToggleLabels = document.getElementById('toggle-labels');
     this.btnToggleMallet = document.getElementById('toggle-mallet');
@@ -357,6 +361,7 @@ class EtherealDrumApp {
     }
 
     this.activeSong = song;
+    this.activeChordMap = buildPianoChordMap(song);
     this.noteIndex = 0;
     this.isPlaying = true;
     this.isPaused = false;
@@ -450,6 +455,27 @@ class EtherealDrumApp {
       this.noteIndex = 0;
       this._updateSongListUI();
       return;
+    }
+
+    // Play selected accompaniment chord (piano or guitar) on harmonic boundaries
+    if (this.accompanimentMode !== 'off' && this.activeChordMap) {
+      const chord = this.activeChordMap.get(this.noteIndex);
+      if (chord) {
+        const transposedChord = chord.freqs.map((f) => this._transposedFreq(f));
+        const secPerBeat = 60 / (this.activeSong.bpm * this.speedMultiplier);
+        const durationSec = Math.max(1.8, chord.durationBeats * secPerBeat * 1.15);
+        if (this.accompanimentMode === 'guitar') {
+          this.audio.playGuitarChord(transposedChord, {
+            velocity: 0.46,
+            durationSec,
+          });
+        } else {
+          this.audio.playPianoChord(transposedChord, {
+            velocity: 0.44,
+            durationSec,
+          });
+        }
+      }
     }
 
     const [pitchSpec, beats, velocity = 0.84] = notes[this.noteIndex];
@@ -730,6 +756,17 @@ class EtherealDrumApp {
         const colorId = btn.dataset.color || 'indigo';
         this.scene.setDrumColor(colorId);
         this._syncColorSwatches(colorId);
+      });
+    });
+
+    this.accompBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.accompanimentMode = btn.dataset.accomp || 'piano';
+        this.accompBtns.forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
       });
     });
 
