@@ -948,6 +948,51 @@ input[type="range"] {
   font-family: ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Bottom-Right Social & Contact Footer */
+.panel-social-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+}
+
+.social-brand {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.social-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.social-icon-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: all 0.16s ease;
+}
+
+.social-icon-link:hover,
+.social-icon-link:focus-visible {
+  color: var(--gold);
+  border-color: rgba(230, 194, 122, 0.5);
+  background: rgba(230, 194, 122, 0.14);
+  transform: translateY(-1px);
+  outline: none;
+}
+
 /* ===== Mobile & Tablet Full-Screen Drum + Hidden Drawer Layout ===== */
 @media (max-width: 1024px) {
   #app {
