@@ -71,6 +71,7 @@ class EtherealDrumApp {
     this.mobileTabsEl = document.getElementById('mobile-tabs');
     this.drawerToggleBtn = document.getElementById('drawer-toggle-btn');
     this.fabLabel = document.getElementById('fab-label');
+    this.toggleUiBtn = document.getElementById('toggle-ui-btn');
     this.drawerCloseBtn = document.getElementById('drawer-close-btn');
     this.drawerBackdrop = document.getElementById('drawer-backdrop');
 
@@ -137,7 +138,7 @@ class EtherealDrumApp {
    * and back to the floating 3D HUD footer on desktop screens.
    */
   _setupResponsiveControls() {
-    const mq = window.matchMedia('(max-width: 1024px)');
+    const mq = window.matchMedia('(max-width: 1024px), (hover: none) and (pointer: coarse) and (max-width: 1366px)');
     const syncPlacement = () => {
       if (mq.matches) {
         if (this.soundControlsEl.parentElement !== this.mobileTuneSlot) {
@@ -821,6 +822,18 @@ class EtherealDrumApp {
     }
     if (this.drawerBackdrop) {
       this.drawerBackdrop.addEventListener('click', () => this._setDrawerOpen(false));
+    }
+
+    // Hide/Show UI (Zen Focus Mode)
+    if (this.toggleUiBtn) {
+      this.toggleUiBtn.addEventListener('click', () => {
+        const nextHidden = this.appEl.dataset.uiHidden !== 'true';
+        this.appEl.dataset.uiHidden = String(nextHidden);
+        this.toggleUiBtn.textContent = nextHidden ? '顯示介面' : '隱藏介面';
+        this.toggleUiBtn.setAttribute('aria-pressed', String(nextHidden));
+        if (nextHidden) this._setDrawerOpen(false);
+        requestAnimationFrame(() => this.scene.onResize());
+      });
     }
 
     // Mobile/Tablet drawer tabs

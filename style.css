@@ -1027,8 +1027,59 @@ input[type="range"] {
   outline: none;
 }
 
-/* ===== Mobile & Tablet Full-Screen Drum + Hidden Drawer Layout ===== */
-@media (max-width: 1024px) {
+/* ===== Zen Focus Mode: Hide Top & Right UI ===== */
+.ui-toggle-fab {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(14, 20, 34, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: all 0.18s ease;
+}
+
+.ui-toggle-fab:hover {
+  color: var(--gold);
+  border-color: rgba(230, 194, 122, 0.48);
+}
+
+#app[data-ui-hidden="true"] {
+  grid-template-columns: 1fr;
+}
+
+#app[data-ui-hidden="true"] .brand,
+#app[data-ui-hidden="true"] .tuning-bar,
+#app[data-ui-hidden="true"] .drawer-fab,
+#app[data-ui-hidden="true"] .hud-footer,
+#app[data-ui-hidden="true"] .song-panel,
+#app[data-ui-hidden="true"] .drawer-backdrop {
+  display: none !important;
+}
+
+#app[data-ui-hidden="true"] .hud-header {
+  justify-content: flex-end;
+}
+
+#app[data-ui-hidden="true"] .ui-toggle-fab {
+  color: var(--gold);
+  border-color: rgba(230, 194, 122, 0.5);
+  background: rgba(14, 20, 34, 0.88);
+}
+
+/* ===== Mobile & Tablet (including iPad Landscape) Full-Screen Drum + Hidden Drawer Layout ===== */
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) and (max-width: 1366px) {
   #app {
     display: block;
     position: relative;

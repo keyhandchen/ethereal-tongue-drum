@@ -15,7 +15,7 @@
   </script>
 </head>
 <body>
-  <div id="app" data-mobile-tab="songs" data-drawer-open="false">
+  <div id="app" data-mobile-tab="songs" data-drawer-open="false" data-ui-hidden="false">
     <!-- 3D Canvas Viewport -->
     <main class="stage" aria-label="3D 空靈鼓演奏區">
       <div id="canvas-container"></div>
@@ -50,6 +50,11 @@
         <button id="drawer-toggle-btn" class="drawer-fab" type="button" aria-expanded="false" aria-controls="song-panel">
           <span class="fab-icon">♪</span>
           <span id="fab-label">樂曲・調音</span>
+        </button>
+
+        <!-- Hide/Show UI (Zen Focus Mode) Button -->
+        <button id="toggle-ui-btn" class="ui-toggle-fab" type="button" aria-pressed="false" title="隱藏上方與右側介面，專注演奏">
+          隱藏介面
         </button>
       </header>
 
